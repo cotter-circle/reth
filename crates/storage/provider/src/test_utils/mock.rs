@@ -68,6 +68,8 @@ pub struct MockEthProvider<T: NodePrimitives = EthPrimitives, ChainSpec = reth_c
     pub state_roots: Arc<Mutex<Vec<B256>>>,
     /// Local block body indices store
     pub block_body_indices: Arc<Mutex<HashMap<BlockNumber, StoredBlockBodyIndices>>>,
+    /// Pending block returned by `pending_block()` and `pending_block_and_receipts()`
+    pub pending_block: Arc<Mutex<Option<RecoveredBlock<T::Block>>>>,
     tx: TxMock,
     prune_modes: Arc<PruneModes>,
 }
@@ -85,6 +87,7 @@ where
             chain_spec: self.chain_spec.clone(),
             state_roots: self.state_roots.clone(),
             block_body_indices: self.block_body_indices.clone(),
+            pending_block: self.pending_block.clone(),
             tx: self.tx.clone(),
             prune_modes: self.prune_modes.clone(),
         }
@@ -102,6 +105,7 @@ impl<T: NodePrimitives> MockEthProvider<T, reth_chainspec::ChainSpec> {
             chain_spec: Arc::new(reth_chainspec::ChainSpecBuilder::mainnet().build()),
             state_roots: Default::default(),
             block_body_indices: Default::default(),
+            pending_block: Default::default(),
             tx: Default::default(),
             prune_modes: Default::default(),
         }
@@ -149,6 +153,11 @@ impl<T: NodePrimitives, ChainSpec> MockEthProvider<T, ChainSpec> {
         }
     }
 
+    /// Set the pending block returned by `pending_block()`
+    pub fn set_pending_block(&self, block: RecoveredBlock<T::Block>) {
+        *self.pending_block.lock() = Some(block);
+    }
+
     /// Add receipts to local receipt store
     pub fn add_receipts(&self, block_number: BlockNumber, receipts: Vec<T::Receipt>) {
         self.receipts.lock().insert(block_number, receipts);
@@ -185,6 +194,7 @@ impl<T: NodePrimitives, ChainSpec> MockEthProvider<T, ChainSpec> {
             chain_spec: Arc::new(chain_spec),
             state_roots: self.state_roots,
             block_body_indices: self.block_body_indices,
+            pending_block: self.pending_block,
             tx: self.tx,
             prune_modes: self.prune_modes,
         }
@@ -652,13 +662,13 @@ impl<T: NodePrimitives, ChainSpec: EthChainSpec + Send + Sync + 'static> BlockRe
     }
 
     fn pending_block(&self) -> ProviderResult<Option<RecoveredBlock<Self::Block>>> {
-        Ok(None)
+        Ok(self.pending_block.lock().clone())
     }
 
     fn pending_block_and_receipts(
         &self,
     ) -> ProviderResult<Option<(RecoveredBlock<Self::Block>, Vec<T::Receipt>)>> {
-        Ok(None)
+        Ok(self.pending_block.lock().clone().map(|block| (block, vec![])))
     }
 
     fn recovered_block(
